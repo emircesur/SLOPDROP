@@ -5,7 +5,7 @@
   "author": {
     "name": "SLOPDROP contributors"
   },
-  "homepage": "https://github.com/slopdrop/slopdrop",
+  "homepage": "https://github.com/emircesur/SLOPDROP",
   "license": "MIT",
   "keywords": [
     "design",
@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "SLOPDROP",
     "shortDescription": "Stop AI slop in your UI/UX",
-    "longDescription": "SLOPDROP reviews mobile, web, and spatial interfaces for the things users actually complain about: a button that moved, a list that stutters, a popup mid-task, a screen that says Oops. Then it checks whether the product looks like itself or like every other generated app, scores it out of 24 across six dimensions, and treats the source at the token and component level. It also reviews interface copy for model tells. A deterministic detector covers 48 patterns across SwiftUI, Compose, React Native, Flutter, React, Vue, Svelte, Tailwind, and spatial stacks. Reports say what was not checked, including performance.",
+    "longDescription": "SLOPDROP reviews mobile, web, and spatial interfaces for the things users actually complain about: a button that moved, a list that stutters, a popup mid-task, a screen that says Oops. Then it checks whether the product looks like itself or like every other generated app, scores it out of 24 across six dimensions, and treats the source at the token and component level. It also reviews interface copy for model tells. The catalog has 73 rules, 53 of which the deterministic detector runs across SwiftUI, Compose, React Native, Flutter, React, Vue, Svelte, Tailwind, and spatial stacks. Reports say what was not checked, including performance.",
     "developerName": "SLOPDROP contributors",
     "category": "Coding",
     "capabilities": [

@@ -2,7 +2,7 @@
   "mcpServers": {
     "slopdrop": {
       "command": "npx",
-      "args": ["-y", "github:emircesur/SLOPDROP", "mcp", "serve"]
+      "args": ["-y", "github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76", "mcp", "serve"]
     }
   }
 }

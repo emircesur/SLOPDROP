@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blankComments, scan, scanSource } from "../src/engine.mjs";
@@ -75,6 +76,60 @@ test("comments are blanked without shifting lines", () => {
 test("urls inside strings survive comment blanking", () => {
   const source = 'const url = "https://example.com/a";\nconst x = 1;';
   assert.equal(blankComments(source, "js"), source);
+});
+
+test("scans server-rendered templates and skips their comments", (t) => {
+  const dir = mkdtempSync(join(process.cwd(), ".tmp-templates-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const templates = {
+    "page.php": "<?php # <img src='commented'>\n?>",
+    "page.BLADE.PHP": "{{-- <img src='commented'>\n--}}",
+    "page.erb": "<%# <img src='commented'>\n%>",
+    "page.twig": "{# <img src='commented'>\n#}",
+    "page.jinja": "{# <img src='commented'>\n#}",
+    "page.j2": "{# <img src='commented'>\n#}",
+    "page.njk": "{# <img src='commented'>\n#}",
+    "page.hbs": "{{! <img src='commented'> }}\n{{!-- <img src='commented'> --}}",
+    "page.liquid": "{%- comment -%} <img src='commented'>\n{% endcomment %}",
+  };
+  for (const [file, comment] of Object.entries(templates)) {
+    writeFileSync(join(dir, file), comment + '\n<img src="visible">\n');
+  }
+
+  for (const targets of [[dir], Object.keys(templates).map((file) => join(dir, file))]) {
+    const result = scan(targets, { platform: "web" });
+    assert.equal(result.filesScanned, Object.keys(templates).length);
+    assert.deepEqual(
+      result.findings.filter((f) => f.rule === "a11y.img-no-alt").map((f) => [f.file.split("/").at(-1), f.line]),
+      Object.keys(templates).sort((a, b) => a.localeCompare(b)).map((file) => [file, 3]),
+    );
+  }
+});
+
+test("template comments can waive a finding on the following line", () => {
+  const source = '{# slopdrop-ignore a11y.img-no-alt #}\n<img src="waived">\n<img src="reported">';
+  const findings = scanSource(source, "page.twig", { rules: RULES });
+  assert.deepEqual(findings.filter((f) => f.rule === "a11y.img-no-alt").map((f) => f.line), [3]);
+});
+
+test("image alt rule skips quoted and braced attribute values", () => {
+  const cases = [
+    ["page.blade.php", '<img src="{{ $p->url() }}" alt="">', false],
+    ["page.blade.php", '<img src="{{ $p->url() }}">', true],
+    ["page.tsx", '<img onLoad={() => { ready("}>"); }} alt={caption} />', false],
+    ["page.tsx", '<img onLoad={() => { ready("}>"); }} />', true],
+    ["page.tsx", '<img src={a > b ? "a" : "b"}\n alt = "caption" />', false],
+    ["page.tsx", '<img src={a > b ? "a" : "b"} />', true],
+    ["page.html", "<img title='a > b alt=\"caption\"' data-alt='caption'>", true],
+    ["page.html", '<img src="a"><img src="b" alt="">', true],
+    ["page.tsx", '<img src={a > b ? "a" : "b"}', false],
+    ["page.tsx", '<img-icon />', false],
+  ];
+
+  for (const [file, source, missingAlt] of cases) {
+    const findings = scanSource(source, file, { kind: "web", rules: RULES });
+    assert.equal(findings.some((f) => f.rule === "a11y.img-no-alt"), missingAlt, source);
+  }
 });
 
 test("slopdrop-ignore silences one line", () => {

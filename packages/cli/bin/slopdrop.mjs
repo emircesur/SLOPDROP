@@ -14,7 +14,7 @@ const SKILL = join(ROOT, "skills", "slopdrop");
 
 // The npm name "slopdrop" belongs to an unrelated package, so every command
 // and MCP config runs SLOPDROP from its GitHub repository instead.
-export const PACKAGE_SPEC = "github:emircesur/SLOPDROP";
+export const PACKAGE_SPEC = "github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76";
 const RUN = `npx -y ${PACKAGE_SPEC}`;
 
 const USAGE = `Usage: slopdrop <command> [options]
@@ -101,7 +101,7 @@ function cmdInit(positional, flags) {
   console.log("Next:");
   console.log(`  ${RUN} scan .`);
   console.log(`  ${RUN} install`);
-  console.log(`  ${RUN} mcp install`);
+  console.log(`  node "${fileURLToPath(import.meta.url)}" mcp install`);
   return 0;
 }
 
