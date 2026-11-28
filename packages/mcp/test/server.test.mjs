@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHandler } from "../src/server.mjs";
 
 const dir = mkdtempSync(join(process.cwd(), ".tmp-mcp-"));
@@ -21,6 +23,31 @@ async function tool(name, args = {}) {
 test.after(() => {
   handler.db.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("MCP installer and bundled plugins use the same pinned server", () => {
+  const home = join(dir, "home");
+  mkdirSync(join(home, ".gemini"), { recursive: true });
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  const cli = fileURLToPath(new URL("../../cli/bin/slopdrop.mjs", import.meta.url));
+  const options = {
+    cwd: dir,
+    env: { ...process.env, APPDATA: home, HOME: home, USERPROFILE: home },
+    encoding: "utf8",
+  };
+  const init = execFileSync(process.execPath, [cli, "init", "init-example"], options);
+  assert.ok(init.includes(`node "${cli}" mcp install`));
+  execFileSync(process.execPath, [cli, "mcp", "install"], options);
+
+  const config = JSON.parse(readFileSync(join(home, ".gemini", "config", "mcp_config.json"), "utf8"));
+  const spec = config.mcpServers.slopdrop.args[1];
+  assert.match(spec, /^github:emircesur\/SLOPDROP#[a-f0-9]{40}$/);
+  assert.ok(readFileSync(join(home, ".codex", "config.toml"), "utf8").includes('"' + spec + '"'));
+  for (const plugin of ["claude", "codex"]) {
+    const file = new URL("../../../plugins/" + plugin + "/.mcp.json", import.meta.url);
+    const config = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(config.mcpServers.slopdrop.args[1], spec);
+  }
 });
 
 test("initialize negotiates and advertises tools and resources", async () => {

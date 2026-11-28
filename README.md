@@ -20,19 +20,19 @@ Read the thinking in [DESIGN.md](DESIGN.md) (Turkish) and the system map in [ARC
 
 ## Quickstart
 
-Needs Node 22.5+ and git. SLOPDROP is not on npm: the npm name `slopdrop` belongs to an unrelated package, so `npx slopdrop` would run someone else's code. Run it straight from this repository instead:
+Needs Node 22.5+ and git. SLOPDROP is not on npm: the npm name `slopdrop` belongs to an unrelated package, so `npx slopdrop` would run someone else's code. The `npx` examples below use a fixed GitHub commit:
 
 ```bash
 # in the project you want reviewed
-npx -y github:emircesur/SLOPDROP scan src/   # deterministic pass, no model, exit 2 on findings
-npx -y github:emircesur/SLOPDROP init        # writes .slopdrop/config.json
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 scan src/   # deterministic pass, no model, exit 2 on findings
 ```
 
-Or from a clone, with nothing fetched at run time:
+Or run the current code from a clone, with nothing fetched at run time:
 
 ```bash
 git clone https://github.com/emircesur/SLOPDROP
 node SLOPDROP/packages/cli/bin/slopdrop.mjs scan your-app/src
+node SLOPDROP/packages/cli/bin/slopdrop.mjs init your-app          # writes .slopdrop/config.json
 ```
 
 Then, in any agent that has the skill installed:
@@ -57,9 +57,9 @@ Install the skill where your agent looks for it:
 | GitHub Copilot | `<project>/.github/skills/slopdrop` | `/slopdrop` |
 
 ```bash
-npx -y github:emircesur/SLOPDROP install --agent claude,codex,antigravity
-npx -y github:emircesur/SLOPDROP install --project        # commit the folder, the whole team gets it
-npx -y github:emircesur/SLOPDROP install --dir path/to/skills
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 install --agent claude,codex,antigravity
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 install --project        # commit the folder, the whole team gets it
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 install --dir path/to/skills
 ```
 
 ## A second example: a bakery website
@@ -79,26 +79,30 @@ It drives a local Chrome (412 × 856 for the phone screens, 1280 × 780 for the 
 ## Three agents, one project
 
 ```bash
-npx -y github:emircesur/SLOPDROP mcp install     # detects Claude Desktop, Antigravity, Codex and writes their MCP config
-npx -y github:emircesur/SLOPDROP sync status     # who wrote what, what changed since your last read
-npx -y github:emircesur/SLOPDROP sync export     # writes chart.md, findings.jsonl, waivers.json, visits/ for git
-npx -y github:emircesur/SLOPDROP sync import     # rebuilds the database from those files
+node /path/to/SLOPDROP/packages/cli/bin/slopdrop.mjs mcp install  # run from your project directory
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 sync status     # who wrote what, what changed since your last read
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 sync export     # writes chart.md, findings.jsonl, waivers.json, visits/ for git
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 sync import     # rebuilds the database from those files
 ```
+
+Install MCP from the current clone so the installer writes the pinned server reference. If MCP is already registered, update its package reference using the [client configuration examples](docs/mcp-sync.md#configuration).
 
 One SQLite file per project lives at `.slopdrop/project.db`. Every agent connects over MCP; every write is an event with an actor, a base revision, and an idempotency key. Conflicts are recorded, never silently overwritten. Your project stays readable as text: the database is the index and the bus, the committed markdown is the truth.
 
 ## What the detector reads
 
 Mobile: SwiftUI, UIKit, Jetpack Compose, Android XML, React Native, Expo, Flutter, Ionic, Capacitor, NativeScript.
-Web: React, Next.js, Vue, Nuxt, Svelte, Astro, Angular, plain HTML/CSS, Tailwind, component kits.
+Web: React, Next.js, Vue, Nuxt, Svelte, Astro, Angular, plain HTML/CSS, Tailwind, component kits, and PHP, Blade, ERB, Twig, Jinja, Nunjucks, Handlebars, and Liquid templates.
 Spatial: visionOS/SwiftUI, RealityKit, Meta Quest/Unity, WebXR.
 
+The template support is a static source scan; SLOPDROP does not render templates.
+
 ```bash
-npx -y github:emircesur/SLOPDROP detect src/ --json                 # for agents and CI
-npx -y github:emircesur/SLOPDROP detect src/ --format sarif > slop.sarif   # GitHub code scanning, VS Code SARIF viewer
-npx -y github:emircesur/SLOPDROP detect src/ --fail-on noticeable   # minor hits report but do not fail the build
-npx -y github:emircesur/SLOPDROP detect --list-rules                # every rule with its fix
-npx -y github:emircesur/SLOPDROP detect --platform mobile .         # override the nearest package.json
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect src/ --json                 # for agents and CI
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect src/ --format sarif > slop.sarif   # GitHub code scanning, VS Code SARIF viewer
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect src/ --fail-on noticeable   # minor hits report but do not fail the build
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect --list-rules                # every rule with its fix
+npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect --platform mobile .         # override the nearest package.json
 ```
 
 A pattern can carry a color check, so `ui.slop-gradient` fires on `linear-gradient(#7C3AED, #DB2777)` or `hsl(270 70% 50%)` but not on `linear-gradient(#fff, #f5f5f5)` or a brand blue, and `ui.glow-shadow` fires on `0 0 16px #b23cf5` but not on a `0 0 0 3px` focus ring or a faint neutral shadow. The check lives in the catalog as data:
@@ -112,7 +116,7 @@ A pattern can carry a color check, so `ui.slop-gradient` fires on `linear-gradie
 In GitHub Actions:
 
 ```yaml
-- run: npx -y github:emircesur/SLOPDROP detect src --format sarif --fail-on critical > slopdrop.sarif
+- run: npx -y github:emircesur/SLOPDROP#294f4419cc1142fe5a09fd945f13f62f408cfd76 detect src --format sarif --fail-on critical > slopdrop.sarif
 - uses: github/codeql-action/upload-sarif@v3
   with: { sarif_file: slopdrop.sarif, category: slopdrop }
 ```

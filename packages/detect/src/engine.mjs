@@ -25,6 +25,15 @@ export const STACK_BY_EXT = {
   ".astro": "web",
   ".html": "web",
   ".htm": "web",
+  ".php": "web",
+  ".blade.php": "web",
+  ".erb": "web",
+  ".twig": "web",
+  ".jinja": "web",
+  ".j2": "web",
+  ".njk": "web",
+  ".hbs": "web",
+  ".liquid": "web",
   ".xml": "xml",
   ".css": "css",
   ".scss": "css",
@@ -42,30 +51,50 @@ const TEST_DIR = /^(?:__tests__|__mocks__|__fixtures__|test|tests|testing|fixtur
 
 const SEVERITY_RANK = { critical: 0, noticeable: 1, minor: 2 };
 
+const JINJA_COMMENTS = [/\{#[\s\S]*?#\}/g, /^\s*\{#/];
+const TEMPLATE_COMMENTS = {
+  ".blade.php": [/\{\{--[\s\S]*?--\}\}/g, /^\s*\{\{--/],
+  ".erb": [/<%#[\s\S]*?%>/g, /^\s*<%#/],
+  ".twig": JINJA_COMMENTS,
+  ".jinja": JINJA_COMMENTS,
+  ".j2": JINJA_COMMENTS,
+  ".njk": JINJA_COMMENTS,
+  ".hbs": [/\{\{!--[\s\S]*?--\}\}|\{\{!(?!--)[\s\S]*?\}\}/g, /^\s*\{\{!/],
+  ".liquid": [/\{%-?\s*comment\s*-?%\}[\s\S]*?\{%-?\s*endcomment\s*-?%\}/g, /^\s*\{%-?\s*comment\s*-?%\}/],
+};
+
+function sourceExtension(file) {
+  const lower = file.toLowerCase();
+  return lower.endsWith(".blade.php") ? ".blade.php" : extname(lower);
+}
+
 // ---------- text helpers ----------
 
 /**
  * Replace comments with spaces while keeping offsets and newlines, so rules
  * never match commented-out code and line numbers never shift.
  */
-export function blankComments(text, stack) {
+export function blankComments(text, stack, extension) {
   const out = text.split("");
   const blank = (from, to) => {
     for (let i = from; i < to; i += 1) if (out[i] !== "\n") out[i] = " ";
   };
 
   if (stack === "xml" || stack === "web") {
+    const template = stack === "web" && TEMPLATE_COMMENTS[extension]?.[0];
     const html = /<!--[\s\S]*?-->/g;
-    let match;
-    while ((match = html.exec(text))) blank(match.index, match.index + match[0].length);
+    const comments = template ? new RegExp(`${html.source}|${template.source}`, "g") : html;
+    for (const match of text.matchAll(comments)) blank(match.index, match.index + match[0].length);
     if (stack === "xml") return out.join("");
   }
 
   let i = 0;
   let quote = null;
+  const phpTemplate = stack === "web" && (extension === ".php" || extension === ".blade.php");
+  let php = false;
   while (i < text.length) {
-    const char = text[i];
-    const next = text[i + 1];
+    const char = out[i];
+    const next = out[i + 1];
 
     if (quote) {
       if (char === "\\") {
@@ -83,13 +112,20 @@ export function blankComments(text, stack) {
       continue;
     }
 
-    if (char === "/" && next === "/") {
-      if (text[i - 1] === ":") {
+    if (phpTemplate && char === "<" && next === "?" && /^(?:<\?php\b|<\?=)/i.test(text.slice(i, i + 6))) {
+      php = true;
+    } else if (php && char === "?" && next === ">") {
+      php = false;
+    }
+
+    if ((char === "/" && next === "/") || (php && char === "#" && next !== "[")) {
+      if (char === "/" && text[i - 1] === ":") {
         i += 1;
         continue;
       }
       const end = text.indexOf("\n", i);
-      const stop = end === -1 ? text.length : end;
+      const close = php ? text.indexOf("?>", i) : -1;
+      const stop = Math.min(end === -1 ? text.length : end, close === -1 ? text.length : close);
       blank(i, stop);
       i = stop;
       continue;
@@ -197,7 +233,7 @@ export function walk(target, opts = {}, out = []) {
   }
 
   if (stat.isFile()) {
-    if (STACK_BY_EXT[extname(target).toLowerCase()]) out.push(target);
+    if (STACK_BY_EXT[sourceExtension(target)]) out.push(target);
     return out;
   }
 
@@ -208,7 +244,7 @@ export function walk(target, opts = {}, out = []) {
       if (!opts.includeTests && TEST_DIR.test(entry.name)) continue;
       walk(full, opts, out);
     } else if (entry.isFile()) {
-      if (!STACK_BY_EXT[extname(entry.name).toLowerCase()]) continue;
+      if (!STACK_BY_EXT[sourceExtension(entry.name)]) continue;
       if (!opts.includeTests && TEST_FILE.test(entry.name)) continue;
       if (/\.(?:min|d)\.(?:js|ts)$/.test(entry.name)) continue;
       out.push(full);
@@ -219,9 +255,13 @@ export function walk(target, opts = {}, out = []) {
 
 // ---------- scanning ----------
 
-function ignoredByComment(lines, line, ruleId) {
+function ignoredByComment(lines, line, ruleId, extension) {
   const previous = lines[line - 2];
-  const own = previous && /^\s*(?:\/\/|\/\*|\*|<!--|#)/.test(previous) ? previous : null;
+  const templateOpen = TEMPLATE_COMMENTS[extension]?.[1];
+  const own = previous && (
+    /^\s*(?:\/\/|\/\*|\*|<!--|#)/.test(previous) ||
+    templateOpen?.test(previous)
+  ) ? previous : null;
   for (const candidate of [lines[line - 1], own]) {
     if (!candidate) continue;
     const match = /slopdrop-ignore(?:\s+([\w.-]+(?:\s*,\s*[\w.-]+)*))?/.exec(candidate);
@@ -239,14 +279,15 @@ function fileExcluded(code, patterns = []) {
 }
 
 export function scanSource(text, file, options = {}) {
-  const stack = options.stack ?? STACK_BY_EXT[extname(file).toLowerCase()];
+  const extension = sourceExtension(file);
+  const stack = options.stack ?? STACK_BY_EXT[extension];
   if (!stack) return [];
 
   if (stack === "xml" && !/<(?:LinearLayout|ConstraintLayout|TextView|FrameLayout|RelativeLayout|manifest|application|shape|gradient|resources|androidx\.)/.test(text)) {
     return [];
   }
 
-  const code = blankComments(text, stack);
+  const code = blankComments(text, stack, extension);
   const starts = lineStarts(text);
   const lines = text.split("\n");
   const ignored = new Set(options.ignoreRules ?? []);
@@ -276,7 +317,7 @@ export function scanSource(text, file, options = {}) {
         }
         if (pattern.colors && !textHasColor(match[0], pattern.colors)) continue;
         if (pattern.contrast && !failsContrast(match[0], pattern.contrast)) continue;
-        if (ignoredByComment(lines, line, rule.id)) continue;
+        if (ignoredByComment(lines, line, rule.id, extension)) continue;
         if (rule.excludePatterns) {
           const lineText = lines[line - 1] ?? "";
           if (rule.excludePatterns.some((p) => compilePattern(p).test(lineText))) continue;
